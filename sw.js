@@ -1,4 +1,4 @@
-const CACHE_NAME = 'keuangan-app-v11';
+const CACHE_NAME = 'keuangan-app-v12';
 const urlsToCache = [
   './',
   './index.html',

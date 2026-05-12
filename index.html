@@ -24,7 +24,7 @@
         body { font-family: var(--font-family); background-color: var(--bg-body); margin: 0; padding: 0; color: var(--text-dark); -webkit-font-smoothing: antialiased; }
         .container { max-width: 500px; margin: auto; background-color: var(--bg-card); min-height: 100vh; display: flex; flex-direction: column; position: relative; box-shadow: 0 0 40px rgba(0,0,0,0.03); overflow-x: hidden; }
         
-        /* HEADER MODERN dengan Hamburger */
+        /* HEADER MODERN dengan Hamburger & Menu Titik Tiga */
         .header { display: flex; justify-content: space-between; align-items: center; padding: 24px 20px 16px; background: var(--bg-card); position: sticky; top: 0; z-index: 10; }
         .icon-hamburger { cursor: pointer; color: var(--text-dark); transition: transform 0.2s; }
         .icon-hamburger:active { transform: scale(0.85); }
@@ -337,10 +337,21 @@
 
 <div id="settings-modal" class="modal-overlay">
     <div class="modal">
-        <div class="modal-header"><h2>Pengaturan Data</h2><span class="modal-close" onclick="document.getElementById('settings-modal').classList.remove('active')">&times;</span></div>
+        <div class="modal-header"><h2>Pengaturan & Ekspor</h2><span class="modal-close" onclick="document.getElementById('settings-modal').classList.remove('active')">&times;</span></div>
+        
+        <h4 style="margin-top: 0; margin-bottom: 12px; font-size: 0.9rem; color: var(--text-muted);">Backup & Restore Data</h4>
         <button class="btn-primary" onclick="backupJSON()" style="background:var(--primary); margin-bottom:10px;">💾 Download File Backup (.json)</button>
-        <button class="btn-primary" style="background:#F59E0B; color:white;" onclick="document.getElementById('restore-file').click()">📂 Pulihkan File Offline</button>
+        <button class="btn-primary" style="background:#F59E0B; color:white; margin-bottom:24px;" onclick="document.getElementById('restore-file').click()">📂 Pulihkan File Offline</button>
         <input type="file" id="restore-file" style="display:none" onchange="restoreJSON(event)" accept=".json">
+
+        <hr style="border:0; border-top:1px solid var(--border-color); margin-bottom: 20px;">
+
+        <h4 style="margin-top: 0; margin-bottom: 12px; font-size: 0.9rem; color: var(--text-muted);">Ekspor Laporan Penuh</h4>
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+            <button class="btn-primary" style="background: #E11D48; margin:0;" onclick="eksporPDF()">📄 Ekspor PDF</button>
+            <button class="btn-primary" style="background: #16A34A; margin:0;" onclick="eksporExcel()">📊 Excel (CSV)</button>
+            <button class="btn-primary" style="background: #8B5CF6; margin:0; grid-column: span 2;" onclick="eksporSVG()">🖼️ Ekspor Grafik (SVG)</button>
+        </div>
     </div>
 </div>
 
@@ -388,7 +399,7 @@
     function updateCalcDisplay() { document.getElementById('calc-display').textContent = calcExpr === "" ? "0" : calcExpr; }
     function terapkanKalkulator() { calcHitung(); if(calcExpr !== "Error" && calcExpr !== "") { document.getElementById('nominal').value = calcExpr; } document.getElementById('kalkulator-modal').classList.remove('active'); }
 
-    // --- CORE LOGIC LAMA TETAP DIPERTAHANKAN ---
+    // --- CORE LOGIC ---
     function toggleSidebar(show) { document.getElementById('sidebar').classList.toggle('active', show); document.getElementById('sidebar-overlay').classList.toggle('active', show); }
     function bukaPengaturan() { document.getElementById('settings-modal').classList.add('active'); }
     function toggleAccountFilter(accName) { activeAccountFilter = activeAccountFilter === accName ? null : accName; renderApp(); }
@@ -500,6 +511,114 @@
         if(tipe === 'filter') updateDropdownFilterKategori();
         document.getElementById(tipe + '-modal').classList.add('active');
     }
+
+    // --- FITUR EKSPOR BARU ---
+
+    // 1. Ekspor ke Excel (CSV format)
+    function eksporExcel() {
+        if(transaksiList.length === 0) return alert("Tidak ada data untuk diekspor.");
+        let csv = "Tanggal,Jenis,Kategori,Keterangan,Nominal(Rp),Dari Akun,Ke Akun\n";
+        transaksiList.forEach(t => {
+            // Hindari masalah format koma di keterangan
+            let ketClean = t.keterangan.replace(/,/g, " ");
+            csv += `${t.tanggal},${t.jenis.toUpperCase()},${t.kategori},"${ketClean}",${t.nominal},${t.akunAsal||'-'},${t.akunTujuan||'-'}\n`;
+        });
+        const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+        const link = document.createElement("a");
+        link.href = URL.createObjectURL(blob);
+        link.download = `Laporan_Keuangan_${new Date().toISOString().slice(0,10)}.csv`;
+        link.click();
+    }
+
+    // 2. Ekspor ke PDF (Via Jendela Print Native)
+    function eksporPDF() {
+        if(transaksiList.length === 0) return alert("Tidak ada data untuk diekspor.");
+        let totalPemasukan = 0; let totalPengeluaran = 0;
+        
+        let html = `
+        <html><head><title>Laporan Keuangan</title>
+        <style>
+            body { font-family: 'Inter', sans-serif; color: #1E293B; margin: 40px; }
+            h2 { text-align: center; border-bottom: 2px solid #E2E8F0; padding-bottom: 10px; }
+            table { width: 100%; border-collapse: collapse; margin-top: 20px; font-size: 14px;}
+            th, td { border: 1px solid #CBD5E1; padding: 10px; text-align: left; }
+            th { background-color: #F8FAFC; font-weight: bold; }
+            .pengeluaran { color: #EF4444; }
+            .pemasukan { color: #10B981; }
+            .summary { margin-top: 20px; font-size: 16px; font-weight: bold; text-align: right; }
+        </style>
+        </head><body>
+        <h2>Laporan Transaksi Keuangan</h2>
+        <table><tr><th>Tanggal</th><th>Tipe</th><th>Kategori</th><th>Keterangan</th><th>Nominal</th></tr>`;
+        
+        // Urutkan berdasarkan tanggal terbaru
+        let sortedList = [...transaksiList].sort((a,b) => new Date(b.tanggal) - new Date(a.tanggal));
+
+        sortedList.forEach(t => {
+            let classColor = t.jenis === 'pengeluaran' ? 'pengeluaran' : (t.jenis === 'pemasukan' ? 'pemasukan' : '');
+            let tanda = t.jenis === 'pengeluaran' ? '-' : (t.jenis === 'pemasukan' ? '+' : '');
+            html += `<tr><td>${t.tanggal}</td><td style="text-transform:capitalize;">${t.jenis}</td><td>${t.kategori}</td><td>${t.keterangan}</td><td class="${classColor}">${tanda} Rp ${t.nominal.toLocaleString('id-ID')}</td></tr>`;
+            
+            if(t.jenis === 'pemasukan') totalPemasukan += t.nominal;
+            if(t.jenis === 'pengeluaran') totalPengeluaran += t.nominal;
+        });
+
+        html += `</table>
+        <div class="summary">Total Pemasukan: Rp ${totalPemasukan.toLocaleString('id-ID')}</div>
+        <div class="summary" style="color:#EF4444;">Total Pengeluaran: Rp ${totalPengeluaran.toLocaleString('id-ID')}</div>
+        <div class="summary" style="margin-top:10px; padding-top:10px; border-top:2px solid #E2E8F0;">Saldo Bersih: Rp ${(totalPemasukan - totalPengeluaran).toLocaleString('id-ID')}</div>
+        <script>window.onload = function() { window.print(); window.close(); }<\/script>
+        </body></html>`;
+
+        let printWin = window.open('', '_blank', 'width=800,height=600');
+        printWin.document.write(html);
+        printWin.document.close();
+    }
+
+    // 3. Ekspor Grafik murni ke SVG
+    function eksporSVG() {
+        let dataObj = window.currentExpenseCategories || {}; 
+        let total = Object.values(dataObj).reduce((a,b)=>a+b, 0);
+        if(total === 0) return alert("Belum ada data pengeluaran untuk diekspor menjadi grafik.");
+        
+        const colors = ['#EF4444', '#F59E0B', '#0EA5E9', '#10B981', '#8B5CF6', '#EC4899'];
+        let svg = `<?xml version="1.0" encoding="UTF-8"?><svg width="400" height="400" viewBox="-200 -200 400 400" xmlns="http://www.w3.org/2000/svg">`;
+        svg += `<text x="0" y="-170" font-family="sans-serif" font-size="20" font-weight="bold" text-anchor="middle" fill="#1E293B">Porsi Pengeluaran</text>`;
+        
+        let startAngle = -Math.PI/2;
+        let i = 0; let legendY = 160;
+        
+        let sortedKeys = Object.keys(dataObj).sort((a,b)=>dataObj[b]-dataObj[a]);
+        sortedKeys.forEach(key => {
+            let val = dataObj[key]; if(val === 0) return;
+            let sliceAngle = (2 * Math.PI * val) / total;
+            
+            // Kalkulasi Vektor untuk Pie Chart
+            let x1 = Math.cos(startAngle) * 120;
+            let y1 = Math.sin(startAngle) * 120;
+            let x2 = Math.cos(startAngle + sliceAngle) * 120;
+            let y2 = Math.sin(startAngle + sliceAngle) * 120;
+            let largeArcFlag = sliceAngle > Math.PI ? 1 : 0;
+            
+            let color = colors[i % colors.length];
+            if (sliceAngle > 2 * Math.PI - 0.01) { svg += `<circle cx="0" cy="0" r="120" fill="${color}" />`; } 
+            else { svg += `<path d="M 0 0 L ${x1} ${y1} A 120 120 0 ${largeArcFlag} 1 ${x2} ${y2} Z" fill="${color}" stroke="#FFFFFF" stroke-width="2"/>`; }
+            
+            // Tambahkan text legend di dalam SVG
+            let pct = Math.round((val/total)*100);
+            
+            startAngle += sliceAngle; i++;
+        });
+        
+        svg += `</svg>`;
+        
+        const blob = new Blob([svg], {type: "image/svg+xml"});
+        const link = document.createElement("a");
+        link.href = URL.createObjectURL(blob);
+        link.download = `Grafik_Pengeluaran_${new Date().toISOString().slice(0,10)}.svg`;
+        link.click();
+    }
+
 
     function generateAnalytics() {
         let currMo = new Date().getMonth(); let currYr = new Date().getFullYear(); let pengeluaranBulanIni = 0; let mapKat = {};
