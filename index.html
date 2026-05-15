@@ -92,8 +92,6 @@
         .tx-acc-info { font-size: 0.7rem; color: var(--text-muted); font-weight: 400; }
         
         .saldo-bawaan-row { display: flex; justify-content: space-between; align-items: center; padding: 16px 20px; background-color: var(--bg-card); font-size: 0.95rem; }
-        .old-style-row { display: flex; border-bottom: 1px solid var(--border-color); align-items: center; padding: 16px 20px; font-size: 0.95rem; background: var(--bg-card); }
-        .old-style-col-left { flex: 0 0 80px; } .old-style-col-mid { flex: 1.5; padding: 0 10px; display: flex; flex-direction: column; overflow: hidden; } .old-style-col-right { flex: 1; text-align: right; font-weight: 700; } .old-style-col-bal { flex: 1; text-align: right; font-weight: 700; color: var(--text-dark); padding-left: 12px; }
         
         .fab { position: fixed; bottom: 32px; right: max(calc((100vw - 500px) / 2 + 24px), 24px); width: 60px; height: 60px; border-radius: 20px; background: var(--primary); color: white; font-size: 2rem; font-weight: 300; display: flex; justify-content: center; align-items: center; border: none; cursor: pointer; box-shadow: 0 10px 25px rgba(15, 23, 42, 0.25); z-index: 10; transition: transform 0.2s; }
         .fab:active { transform: scale(0.92); }
@@ -339,18 +337,30 @@
     <div class="modal">
         <div class="modal-header"><h2>Pengaturan & Ekspor</h2><span class="modal-close" onclick="document.getElementById('settings-modal').classList.remove('active')">&times;</span></div>
         
-        <h4 style="margin-top: 0; margin-bottom: 12px; font-size: 0.9rem; color: var(--text-muted);">Backup & Restore Data</h4>
+        <h4 style="margin-top: 0; margin-bottom: 8px; font-size: 0.9rem; color: var(--text-muted);">Sinkronisasi Cloud (Google)</h4>
+        <p style="font-size:0.75rem; color:var(--text-muted); margin-top:0;">Simpan otomatis secara online ke Spreadsheet Anda.</p>
+        <button class="btn-primary" style="background:var(--color-pemasukan); color:#fff; margin-bottom:10px;" onclick="pulihkanDariGoogle(false)">☁️ Pulihkan dari Cloud</button>
+        <div id="sync-status" style="text-align: center; color: var(--secondary); font-size: 0.8rem; margin-bottom: 10px; font-weight: 600;"></div>
+
+        <hr style="border:0; border-top:1px solid var(--border-color); margin-bottom: 16px;">
+
+        <h4 style="margin-top: 0; margin-bottom: 8px; font-size: 0.9rem; color: var(--text-muted);">Backup & Restore Manual</h4>
         <button class="btn-primary" onclick="backupJSON()" style="background:var(--primary); margin-bottom:10px;">💾 Download File Backup (.json)</button>
-        <button class="btn-primary" style="background:#F59E0B; color:white; margin-bottom:24px;" onclick="document.getElementById('restore-file').click()">📂 Pulihkan File Offline</button>
+        <button class="btn-primary" style="background:#F59E0B; color:white; margin-bottom:16px;" onclick="document.getElementById('restore-file').click()">📂 Pulihkan File Offline</button>
         <input type="file" id="restore-file" style="display:none" onchange="restoreJSON(event)" accept=".json">
 
-        <hr style="border:0; border-top:1px solid var(--border-color); margin-bottom: 20px;">
+        <hr style="border:0; border-top:1px solid var(--border-color); margin-bottom: 16px;">
 
-        <h4 style="margin-top: 0; margin-bottom: 12px; font-size: 0.9rem; color: var(--text-muted);">Ekspor Laporan Penuh</h4>
-        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+        <h4 style="margin-top: 0; margin-bottom: 8px; font-size: 0.9rem; color: var(--text-muted);">Ekspor Laporan Penuh</h4>
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 24px;">
             <button class="btn-primary" style="background: #E11D48; margin:0;" onclick="eksporPDF()">📄 Ekspor PDF</button>
             <button class="btn-primary" style="background: #16A34A; margin:0;" onclick="eksporExcel()">📊 Excel (CSV)</button>
             <button class="btn-primary" style="background: #8B5CF6; margin:0; grid-column: span 2;" onclick="eksporSVG()">🖼️ Ekspor Grafik (SVG)</button>
+        </div>
+        
+        <div class="danger-zone" style="border: 1px solid #FECACA; background-color: #FEF2F2; padding: 16px; border-radius: var(--radius-md); text-align: center;">
+            <p style="color: var(--color-pengeluaran); font-size: 0.85rem; margin-top: 0; font-weight: 700; letter-spacing: 0.05em;">ZONA BAHAYA</p>
+            <button class="btn-primary" style="background-color: var(--color-pengeluaran); margin:0;" onclick="resetAplikasi()">Bersihkan Semua Data</button>
         </div>
     </div>
 </div>
@@ -381,6 +391,51 @@
     
     window.currentExpenseCategories = {}; 
     document.getElementById('tanggal').valueAsDate = new Date();
+
+    // --- GOOGLE SCRIPT CLOUD SYNC LOGIC ---
+    const GOOGLE_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbxTyS1yb5VZEIWsI8cNRlzmB5S6FPhjjpZrdq83kBF77i1ed6OVbgRvA4uqUTRkb4a-/exec";
+
+    async function sinkronisasiKeGoogle() {
+        if (!navigator.onLine) return;
+        try { await fetch(GOOGLE_SCRIPT_URL, { redirect: "follow", method: "POST", body: JSON.stringify(transaksiList), headers: { "Content-Type": "text/plain;charset=utf-8" } }); } catch(e) {}
+    }
+
+    async function pulihkanDariGoogle(otomatis = false) {
+        if (!navigator.onLine) { if(!otomatis) alert("Anda sedang offline. Nyalakan internet untuk memulihkan data."); return; }
+        try {
+            if(!otomatis) document.getElementById('sync-status').innerText = "Memulihkan data dari Cloud...";
+            const response = await fetch(GOOGLE_SCRIPT_URL);
+            const data = await response.json();
+            
+            if (data && data.length > 0) {
+                transaksiList = data;
+                localStorage.setItem('dataKeuanganWireframe', JSON.stringify(transaksiList));
+                renderApp();
+                if(!otomatis) alert("✅ Data berhasil dipulihkan dari Google Sheets!");
+            } else {
+                if(!otomatis) alert("Tidak ada data di Google Sheets Anda.");
+            }
+        } catch (error) {
+            if(!otomatis) alert("Gagal memulihkan data. Pastikan URL Google Script benar.");
+        } finally {
+            if(!otomatis) document.getElementById('sync-status').innerText = "";
+        }
+    }
+
+    if (transaksiList.length === 0) { pulihkanDariGoogle(true); }
+
+    // --- RESET APLIKASI (ZONA BAHAYA) ---
+    function resetAplikasi() {
+        let konfirmasi = confirm("⚠ PERINGATAN!\n\nIni akan MENGHAPUS SEMUA DATA transaksi Anda di HP ini dan di Cloud secara permanen.\n\nApakah Anda benar-benar yakin ingin mengosongkan semua data?");
+        if (konfirmasi) {
+            transaksiList = [];
+            localStorage.setItem('dataKeuanganWireframe', JSON.stringify(transaksiList));
+            document.getElementById('settings-modal').classList.remove('active');
+            renderApp();
+            sinkronisasiKeGoogle();
+            alert("Aplikasi telah dibersihkan kembali ke pengaturan awal.");
+        }
+    }
 
     // --- LOGIKA KALKULATOR ---
     let calcExpr = "";
@@ -475,17 +530,41 @@
         if (currentEditId) { const index = transaksiList.findIndex(t => t.id === currentEditId); if (index !== -1) transaksiList[index] = { ...transaksiList[index], ...txData }; } 
         else { transaksiList.push({ id: Date.now(), ...txData }); }
         
-        localStorage.setItem('dataKeuanganWireframe', JSON.stringify(transaksiList)); toggleModal(false); renderApp();
+        localStorage.setItem('dataKeuanganWireframe', JSON.stringify(transaksiList)); 
+        toggleModal(false); 
+        renderApp();
+        sinkronisasiKeGoogle(); // TRIGGER SYNC KETIKA SIMPAN
     }
     
-    function hapusTransaksi() { if (!currentEditId) return; if (confirm("Hapus transaksi ini?")) { transaksiList = transaksiList.filter(t => t.id !== currentEditId); localStorage.setItem('dataKeuanganWireframe', JSON.stringify(transaksiList)); toggleModal(false); renderApp(); } }
-    function salinTransaksi() { if (!currentEditId) return; const tx = transaksiList.find(t => t.id === currentEditId); if (tx) { transaksiList.push({ ...tx, id: Date.now() }); localStorage.setItem('dataKeuanganWireframe', JSON.stringify(transaksiList)); alert("Berhasil disalin!"); toggleModal(false); renderApp(); } }
+    function hapusTransaksi() { 
+        if (!currentEditId) return; 
+        if (confirm("Hapus transaksi ini?")) { 
+            transaksiList = transaksiList.filter(t => t.id !== currentEditId); 
+            localStorage.setItem('dataKeuanganWireframe', JSON.stringify(transaksiList)); 
+            toggleModal(false); 
+            renderApp(); 
+            sinkronisasiKeGoogle(); // TRIGGER SYNC KETIKA HAPUS
+        } 
+    }
+    
+    function salinTransaksi() { 
+        if (!currentEditId) return; 
+        const tx = transaksiList.find(t => t.id === currentEditId); 
+        if (tx) { 
+            transaksiList.push({ ...tx, id: Date.now() }); 
+            localStorage.setItem('dataKeuanganWireframe', JSON.stringify(transaksiList)); 
+            alert("Berhasil disalin!"); 
+            toggleModal(false); 
+            renderApp(); 
+            sinkronisasiKeGoogle(); // TRIGGER SYNC KETIKA SALIN
+        } 
+    }
 
     function setFilter(filter) { filterPeriode = filter; document.querySelectorAll('.tab').forEach(t => t.classList.remove('active')); document.querySelector(`.tab[onclick="setFilter('${filter}')"]`).classList.add('active'); renderApp(); }
     function ubahBulan(delta) { if(filterPeriode === 'yearly') currentSelectedDate.setFullYear(currentSelectedDate.getFullYear() + delta); else currentSelectedDate.setMonth(currentSelectedDate.getMonth() + delta); renderApp(); }
 
     function backupJSON() { const data = JSON.stringify(transaksiList); const blob = new Blob([data], {type: "application/json"}); const link = document.createElement("a"); link.href = URL.createObjectURL(blob); link.download = `Backup_${new Date().toISOString().slice(0,10)}.json`; link.click(); }
-    function restoreJSON(event) { const file = event.target.files[0]; if(!file) return; const reader = new FileReader(); reader.onload = function(e) { try { transaksiList = JSON.parse(e.target.result); localStorage.setItem('dataKeuanganWireframe', JSON.stringify(transaksiList)); alert('✅ Berhasil dipulihkan!'); document.getElementById('settings-modal').classList.remove('active'); renderApp(); } catch(err) { alert('❌ File Tidak Valid!'); } event.target.value = ''; }; reader.readAsText(file); }
+    function restoreJSON(event) { const file = event.target.files[0]; if(!file) return; const reader = new FileReader(); reader.onload = function(e) { try { transaksiList = JSON.parse(e.target.result); localStorage.setItem('dataKeuanganWireframe', JSON.stringify(transaksiList)); alert('✅ Berhasil dipulihkan!'); document.getElementById('settings-modal').classList.remove('active'); renderApp(); sinkronisasiKeGoogle(); } catch(err) { alert('❌ File Tidak Valid!'); } event.target.value = ''; }; reader.readAsText(file); }
 
     const keywordKategori = { 'makan': 'Makanan', 'kfc': 'Makanan', 'mcd': 'Makanan', 'kopi': 'Makanan', 'warteg': 'Makanan', 'gojek': 'Transportasi', 'grab': 'Transportasi', 'bensin': 'Transportasi', 'tol': 'Transportasi', 'parkir': 'Transportasi', 'listrik': 'Tagihan', 'air': 'Tagihan', 'wifi': 'Tagihan', 'pulsa': 'Tagihan', 'spp': 'Pendidikan', 'buku': 'Pendidikan', 'belanja': 'Belanja', 'baju': 'Belanja', 'shopee': 'Belanja', 'gaji': 'Gaji' };
     function autoPredictCategory() {
@@ -512,111 +591,47 @@
         document.getElementById(tipe + '-modal').classList.add('active');
     }
 
-    // --- FITUR EKSPOR BARU ---
-
-    // 1. Ekspor ke Excel (CSV format)
+    // --- FITUR EKSPOR ---
     function eksporExcel() {
         if(transaksiList.length === 0) return alert("Tidak ada data untuk diekspor.");
         let csv = "Tanggal,Jenis,Kategori,Keterangan,Nominal(Rp),Dari Akun,Ke Akun\n";
         transaksiList.forEach(t => {
-            // Hindari masalah format koma di keterangan
             let ketClean = t.keterangan.replace(/,/g, " ");
             csv += `${t.tanggal},${t.jenis.toUpperCase()},${t.kategori},"${ketClean}",${t.nominal},${t.akunAsal||'-'},${t.akunTujuan||'-'}\n`;
         });
         const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-        const link = document.createElement("a");
-        link.href = URL.createObjectURL(blob);
-        link.download = `Laporan_Keuangan_${new Date().toISOString().slice(0,10)}.csv`;
-        link.click();
+        const link = document.createElement("a"); link.href = URL.createObjectURL(blob); link.download = `Laporan_Keuangan_${new Date().toISOString().slice(0,10)}.csv`; link.click();
     }
 
-    // 2. Ekspor ke PDF (Via Jendela Print Native)
     function eksporPDF() {
         if(transaksiList.length === 0) return alert("Tidak ada data untuk diekspor.");
         let totalPemasukan = 0; let totalPengeluaran = 0;
-        
-        let html = `
-        <html><head><title>Laporan Keuangan</title>
-        <style>
-            body { font-family: 'Inter', sans-serif; color: #1E293B; margin: 40px; }
-            h2 { text-align: center; border-bottom: 2px solid #E2E8F0; padding-bottom: 10px; }
-            table { width: 100%; border-collapse: collapse; margin-top: 20px; font-size: 14px;}
-            th, td { border: 1px solid #CBD5E1; padding: 10px; text-align: left; }
-            th { background-color: #F8FAFC; font-weight: bold; }
-            .pengeluaran { color: #EF4444; }
-            .pemasukan { color: #10B981; }
-            .summary { margin-top: 20px; font-size: 16px; font-weight: bold; text-align: right; }
-        </style>
-        </head><body>
-        <h2>Laporan Transaksi Keuangan</h2>
-        <table><tr><th>Tanggal</th><th>Tipe</th><th>Kategori</th><th>Keterangan</th><th>Nominal</th></tr>`;
-        
-        // Urutkan berdasarkan tanggal terbaru
+        let html = `<html><head><title>Laporan Keuangan</title><style>body { font-family: 'Inter', sans-serif; color: #1E293B; margin: 40px; } h2 { text-align: center; border-bottom: 2px solid #E2E8F0; padding-bottom: 10px; } table { width: 100%; border-collapse: collapse; margin-top: 20px; font-size: 14px;} th, td { border: 1px solid #CBD5E1; padding: 10px; text-align: left; } th { background-color: #F8FAFC; font-weight: bold; } .pengeluaran { color: #EF4444; } .pemasukan { color: #10B981; } .summary { margin-top: 20px; font-size: 16px; font-weight: bold; text-align: right; }</style></head><body><h2>Laporan Transaksi Keuangan</h2><table><tr><th>Tanggal</th><th>Tipe</th><th>Kategori</th><th>Keterangan</th><th>Nominal</th></tr>`;
         let sortedList = [...transaksiList].sort((a,b) => new Date(b.tanggal) - new Date(a.tanggal));
-
         sortedList.forEach(t => {
-            let classColor = t.jenis === 'pengeluaran' ? 'pengeluaran' : (t.jenis === 'pemasukan' ? 'pemasukan' : '');
-            let tanda = t.jenis === 'pengeluaran' ? '-' : (t.jenis === 'pemasukan' ? '+' : '');
+            let classColor = t.jenis === 'pengeluaran' ? 'pengeluaran' : (t.jenis === 'pemasukan' ? 'pemasukan' : ''); let tanda = t.jenis === 'pengeluaran' ? '-' : (t.jenis === 'pemasukan' ? '+' : '');
             html += `<tr><td>${t.tanggal}</td><td style="text-transform:capitalize;">${t.jenis}</td><td>${t.kategori}</td><td>${t.keterangan}</td><td class="${classColor}">${tanda} Rp ${t.nominal.toLocaleString('id-ID')}</td></tr>`;
-            
-            if(t.jenis === 'pemasukan') totalPemasukan += t.nominal;
-            if(t.jenis === 'pengeluaran') totalPengeluaran += t.nominal;
+            if(t.jenis === 'pemasukan') totalPemasukan += t.nominal; if(t.jenis === 'pengeluaran') totalPengeluaran += t.nominal;
         });
-
-        html += `</table>
-        <div class="summary">Total Pemasukan: Rp ${totalPemasukan.toLocaleString('id-ID')}</div>
-        <div class="summary" style="color:#EF4444;">Total Pengeluaran: Rp ${totalPengeluaran.toLocaleString('id-ID')}</div>
-        <div class="summary" style="margin-top:10px; padding-top:10px; border-top:2px solid #E2E8F0;">Saldo Bersih: Rp ${(totalPemasukan - totalPengeluaran).toLocaleString('id-ID')}</div>
-        <script>window.onload = function() { window.print(); window.close(); }<\/script>
-        </body></html>`;
-
-        let printWin = window.open('', '_blank', 'width=800,height=600');
-        printWin.document.write(html);
-        printWin.document.close();
+        html += `</table><div class="summary">Total Pemasukan: Rp ${totalPemasukan.toLocaleString('id-ID')}</div><div class="summary" style="color:#EF4444;">Total Pengeluaran: Rp ${totalPengeluaran.toLocaleString('id-ID')}</div><div class="summary" style="margin-top:10px; padding-top:10px; border-top:2px solid #E2E8F0;">Saldo Bersih: Rp ${(totalPemasukan - totalPengeluaran).toLocaleString('id-ID')}</div><script>window.onload = function() { window.print(); window.close(); }<\/script></body></html>`;
+        let printWin = window.open('', '_blank', 'width=800,height=600'); printWin.document.write(html); printWin.document.close();
     }
 
-    // 3. Ekspor Grafik murni ke SVG
     function eksporSVG() {
-        let dataObj = window.currentExpenseCategories || {}; 
-        let total = Object.values(dataObj).reduce((a,b)=>a+b, 0);
+        let dataObj = window.currentExpenseCategories || {}; let total = Object.values(dataObj).reduce((a,b)=>a+b, 0);
         if(total === 0) return alert("Belum ada data pengeluaran untuk diekspor menjadi grafik.");
-        
         const colors = ['#EF4444', '#F59E0B', '#0EA5E9', '#10B981', '#8B5CF6', '#EC4899'];
-        let svg = `<?xml version="1.0" encoding="UTF-8"?><svg width="400" height="400" viewBox="-200 -200 400 400" xmlns="http://www.w3.org/2000/svg">`;
-        svg += `<text x="0" y="-170" font-family="sans-serif" font-size="20" font-weight="bold" text-anchor="middle" fill="#1E293B">Porsi Pengeluaran</text>`;
-        
-        let startAngle = -Math.PI/2;
-        let i = 0; let legendY = 160;
-        
-        let sortedKeys = Object.keys(dataObj).sort((a,b)=>dataObj[b]-dataObj[a]);
+        let svg = `<?xml version="1.0" encoding="UTF-8"?><svg width="400" height="400" viewBox="-200 -200 400 400" xmlns="http://www.w3.org/2000/svg"><text x="0" y="-170" font-family="sans-serif" font-size="20" font-weight="bold" text-anchor="middle" fill="#1E293B">Porsi Pengeluaran</text>`;
+        let startAngle = -Math.PI/2; let i = 0; let sortedKeys = Object.keys(dataObj).sort((a,b)=>dataObj[b]-dataObj[a]);
         sortedKeys.forEach(key => {
-            let val = dataObj[key]; if(val === 0) return;
-            let sliceAngle = (2 * Math.PI * val) / total;
-            
-            // Kalkulasi Vektor untuk Pie Chart
-            let x1 = Math.cos(startAngle) * 120;
-            let y1 = Math.sin(startAngle) * 120;
-            let x2 = Math.cos(startAngle + sliceAngle) * 120;
-            let y2 = Math.sin(startAngle + sliceAngle) * 120;
-            let largeArcFlag = sliceAngle > Math.PI ? 1 : 0;
-            
+            let val = dataObj[key]; if(val === 0) return; let sliceAngle = (2 * Math.PI * val) / total;
+            let x1 = Math.cos(startAngle) * 120; let y1 = Math.sin(startAngle) * 120; let x2 = Math.cos(startAngle + sliceAngle) * 120; let y2 = Math.sin(startAngle + sliceAngle) * 120; let largeArcFlag = sliceAngle > Math.PI ? 1 : 0;
             let color = colors[i % colors.length];
-            if (sliceAngle > 2 * Math.PI - 0.01) { svg += `<circle cx="0" cy="0" r="120" fill="${color}" />`; } 
-            else { svg += `<path d="M 0 0 L ${x1} ${y1} A 120 120 0 ${largeArcFlag} 1 ${x2} ${y2} Z" fill="${color}" stroke="#FFFFFF" stroke-width="2"/>`; }
-            
-            // Tambahkan text legend di dalam SVG
-            let pct = Math.round((val/total)*100);
-            
+            if (sliceAngle > 2 * Math.PI - 0.01) { svg += `<circle cx="0" cy="0" r="120" fill="${color}" />`; } else { svg += `<path d="M 0 0 L ${x1} ${y1} A 120 120 0 ${largeArcFlag} 1 ${x2} ${y2} Z" fill="${color}" stroke="#FFFFFF" stroke-width="2"/>`; }
             startAngle += sliceAngle; i++;
         });
-        
         svg += `</svg>`;
-        
-        const blob = new Blob([svg], {type: "image/svg+xml"});
-        const link = document.createElement("a");
-        link.href = URL.createObjectURL(blob);
-        link.download = `Grafik_Pengeluaran_${new Date().toISOString().slice(0,10)}.svg`;
-        link.click();
+        const blob = new Blob([svg], {type: "image/svg+xml"}); const link = document.createElement("a"); link.href = URL.createObjectURL(blob); link.download = `Grafik_Pengeluaran_${new Date().toISOString().slice(0,10)}.svg`; link.click();
     }
 
 
@@ -676,7 +691,11 @@
                 r.lastRun = d.toISOString(); changed = true;
             }
         });
-        if(changed) { localStorage.setItem('dataKeuanganWireframe', JSON.stringify(transaksiList)); localStorage.setItem('keuanganRecurring', JSON.stringify(recurringData)); }
+        if(changed) { 
+            localStorage.setItem('dataKeuanganWireframe', JSON.stringify(transaksiList)); 
+            localStorage.setItem('keuanganRecurring', JSON.stringify(recurringData)); 
+            sinkronisasiKeGoogle(); // TRIGGER SYNC KETIKA ADA AUTO-TAGIHAN
+        }
     }
 
     function updateDropdownFilterKategori() { let s = document.getElementById('flt-kategori'); s.innerHTML='<option value="">Semua Kategori</option>'; Object.values(kategoriData).flat().forEach(k => s.add(new Option(k, k))); }
